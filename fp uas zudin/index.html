@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Dashboard — Adventure Works Sales</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+</head>
+<body>
+
+<!-- TAB BAR -->
+<nav class="tab-bar">
+  <div class="tab-bar-brand">⚡ Adventure Works</div>
+  <button class="tab-btn active" id="tab-ai" onclick="switchTab('ai')">
+    🤖 AI Dashboard <span class="tab-badge">D3 + LLM</span>
+  </button>
+  <button class="tab-btn tab-tableau" id="tab-tableau" onclick="switchTab('tableau')">
+    📊 Tableau <span class="tab-badge">Tableau Public</span>
+  </button>
+</nav>
+
+<!-- PANEL TABLEAU -->
+<div id="panel-tableau" style="display:none">
+  <div class="tableau-wrap">
+    <div class="tableau-header">
+      <div>
+        <h2>Dashboard Adventure Works — Tableau Public</h2>
+        <p>Visualisasi interaktif dengan filter, drill-down, dan tooltip. Klik elemen chart untuk cross-filter.</p>
+      </div>
+      <a class="tableau-link"
+         href="https://public.tableau.com/views/AdventureWorksSalesDashboard_17813327739600/SalesDashboard"
+         target="_blank">Buka di Tableau Public ↗</a>
+    </div>
+    <div class="tableau-iframe-wrap">
+      <iframe id="tableau-iframe"
+        src="https://public.tableau.com/views/AdventureWorksSalesDashboard_17813327739600/SalesDashboard?:embed=yes&:display_count=no&:toolbar=yes&:showVizHome=no&:language=en-US"
+        allowfullscreen
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+      </iframe>
+    </div>
+  </div>
+</div>
+
+<!-- PANEL AI DASHBOARD -->
+<div id="panel-ai">
+
+<!-- FILTER BAR -->
+<div class="filter-bar">
+  <div class="filter-inner">
+    <div class="filter-group">
+      <label>Dari</label>
+      <input type="date" id="filter-date-start">
+    </div>
+    <div class="filter-group">
+      <label>Sampai</label>
+      <input type="date" id="filter-date-end">
+    </div>
+    <div class="filter-group">
+      <label>Kategori</label>
+      <select id="filter-category"></select>
+    </div>
+    <div class="filter-group">
+      <label>Sub-Kategori</label>
+      <select id="filter-subcat"></select>
+    </div>
+    <div class="filter-group">
+      <label>Territory</label>
+      <select id="filter-territory"></select>
+    </div>
+    <div class="filter-group">
+      <label>Segment</label>
+      <select id="filter-segment"></select>
+    </div>
+    <button class="filter-btn" onclick="applyFilters()">Terapkan Filter</button>
+    <button class="filter-btn reset" onclick="resetFilters()">Reset</button>
+  </div>
+</div>
+
+<!-- ZONA 1: SETUP -->
+<section class="zone zone-setup">
+  <div class="zone-inner">
+    <div class="zone-kicker">Adventure Works Analytics &nbsp;·&nbsp; AI-Generated</div>
+    <h1 id="narrative-title">Memuat analisis data...</h1>
+    <div class="summary-cards" id="summary-cards"></div>
+    <p id="setup-text" class="zone-desc"></p>
+  </div>
+</section>
+
+<!-- ZONA 2: CONFLICT -->
+<section class="zone zone-conflict">
+  <div class="zone-inner">
+    <div class="zone-kicker conflict">Conflict &nbsp;·&nbsp; Anomali Terdeteksi</div>
+    <p id="conflict-text" class="zone-desc"></p>
+
+    <!-- Alert Panel -->
+    <div class="alert-panel" style="margin-bottom:20px">
+      <div class="alert-panel-header">
+        <div class="aph-left">
+          <span class="alert-icon">🚨</span>
+          <span class="alert-title">Anomali Terdeteksi</span>
+          <span class="severity-badge severe" id="badge-severe">0 Kritis</span>
+          <span class="severity-badge warning" id="badge-warning">0 Peringatan</span>
+        </div>
+        <button id="btn-narrate" onclick="requestAlertNarration()">🤖 Narasi AI</button>
+      </div>
+      <div class="alert-tabs">
+        <button class="alert-tab active" onclick="switchAlertTab('raw',this)">Data Anomali</button>
+        <button class="alert-tab" onclick="switchAlertTab('ai',this)">Narasi AI</button>
+      </div>
+      <div id="alert-tab-raw" class="alert-tab-content"></div>
+      <div id="alert-tab-ai"  class="alert-tab-content" style="display:none">
+        <div id="ai-narration-output">
+          <p class="placeholder-text">Klik "Narasi AI" untuk penjelasan dari LLM.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts Grid Atas: SubKat + Category -->
+    <div class="charts-grid-2col">
+      <div class="chart-card">
+        <div class="chart-card-title">Profit Margin per Sub-Kategori</div>
+        <div class="chart-legend">
+          <span class="legend-dot normal"></span> Normal &nbsp;
+          <span class="legend-dot anomaly"></span> Anomali
+        </div>
+        <div id="chart-subcat"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">Sales per Kategori</div>
+        <div id="chart-category"></div>
+      </div>
+    </div>
+
+    <!-- Charts Grid Tengah: Tren + Territory -->
+    <div class="charts-grid-2col" style="margin-top:16px">
+      <div class="chart-card">
+        <div class="chart-card-title">Tren Sales &amp; Profit Bulanan</div>
+        <div id="chart-trend"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">Profitabilitas per Territory</div>
+        <div id="chart-territory"></div>
+      </div>
+    </div>
+
+    <!-- Charts Grid Bawah: Scatter + Top10 -->
+    <div class="charts-grid-2col" style="margin-top:16px">
+      <div class="chart-card">
+        <div class="chart-card-title">Hubungan Sales vs Profit (per Produk)</div>
+        <div id="chart-scatter"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">Top Sub-Kategori by Profit</div>
+        <div id="chart-top10"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ZONA 3: RESOLUTION -->
+<section class="zone zone-resolution">
+  <div class="zone-inner">
+    <div class="zone-kicker resolution">Resolution &nbsp;·&nbsp; Insight &amp; Rekomendasi</div>
+    <p id="resolution-text" class="zone-desc"></p>
+
+    <div class="resolution-grid">
+      <div class="insight-card">
+        <div class="insight-header">
+          <h3>🤖 AI Insight</h3>
+          <span class="model-badge" id="model-badge"></span>
+        </div>
+        <div id="insight-output" class="insight-output">
+          <p class="insight-placeholder">Memuat insight dari AI...</p>
+        </div>
+        <div class="insight-input-wrap">
+          <textarea id="custom-question" placeholder="Tanya sesuatu tentang data ini..." rows="2"></textarea>
+          <button id="btn-insight" onclick="requestInsight()">Minta Insight →</button>
+        </div>
+        <div class="quick-questions">
+          <p class="qq-label">Cepat:</p>
+          <button class="qbtn" onclick="quickAsk('Kategori mana yang harus diprioritaskan untuk meningkatkan profit?')">Prioritas profit?</button>
+          <button class="qbtn" onclick="quickAsk('Territory mana yang perlu perhatian khusus dan mengapa?')">Masalah territory?</button>
+          <button class="qbtn" onclick="quickAsk('Berikan rekomendasi konkret untuk 3 bulan ke depan.')">Rekomendasi?</button>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-card-title">Ringkasan Performa per Kategori</div>
+        <div id="category-table"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div><!-- /panel-ai -->
+
+<footer class="dash-footer">
+  <span>Dataset: Adventure Works Sales &nbsp;·&nbsp; Powered by D3.js + AI</span>
+  <span>Model: <span id="footer-model"></span></span>
+</footer>
+
+<!-- Scripts — urutan penting! -->
+<script src="config.js"></script>
+<script src="aiInsight.js"></script>
+<script src="anomalyDetector.js"></script>
+<script src="storyEngine.js"></script>
+<script src="app.js"></script>
+<script>
+function resetFilters() {
+  populateFilters();
+  applyFilters();
+}
+
+function switchTab(tab) {
+  document.getElementById('tab-ai').classList.toggle('active', tab === 'ai');
+  document.getElementById('tab-tableau').classList.toggle('active', tab === 'tableau');
+  document.getElementById('panel-ai').style.display      = tab === 'ai'      ? 'block' : 'none';
+  document.getElementById('panel-tableau').style.display = tab === 'tableau' ? 'block' : 'none';
+}
+</script>
+</body>
+</html>

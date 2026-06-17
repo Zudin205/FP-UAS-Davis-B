@@ -1,0 +1,74 @@
+// storyEngine.js
+// Menyusun narasi SCR dashboard dari summary + anomali
+// Depends on: config.js, aiInsight.js
+
+// ── Generate full SCR story ───────────────────────────────────
+async function generateStory(summary, anomalies) {
+  const prompt = buildStoryPrompt(summary, anomalies);
+  return await callLLM(prompt);
+}
+
+// ── Build prompt SCR ──────────────────────────────────────────
+function buildStoryPrompt(summary, anomalies) {
+  const profitLines = anomalies.profitOutliers
+    .map(a => `  - ${a.name}: margin ${a.margin}% (Z=${a.zScore}, ${a.severity})`)
+    .join('\n') || '  Tidak ada';
+
+  const momLines = anomalies.momSpikes
+    .slice(0, 3)
+    .map(a => `  - ${a.month}: ${a.changePct}% MoM (${a.severity})`)
+    .join('\n') || '  Tidak ada';
+
+  const catLines = summary.categories
+    .map(c => `  - ${c.category}: sales $${(c.sales / 1000).toFixed(0)}K, margin ${c.margin}%`)
+    .join('\n');
+
+  return `Kamu adalah analis bisnis senior yang menulis ringkasan eksekutif.
+Berdasarkan data penjualan Adventure Works berikut, tulis narasi bisnis dengan format SCR:
+
+DATA KESELURUHAN:
+  Total Sales: $${summary.totalSales}
+  Total Profit: $${summary.totalProfit}
+  Profit Margin: ${summary.overallMargin}%
+  Total Orders: ${summary.totalOrders}
+
+PERFORMA PER KATEGORI:
+${catLines}
+
+ANOMALI PROFIT MARGIN (Z-score):
+${profitLines}
+
+ANOMALI PERUBAHAN BULANAN:
+${momLines}
+
+Tulis narasi dalam Bahasa Indonesia dengan FORMAT PERSIS seperti ini:
+
+**SETUP**
+[1-2 kalimat konteks situasi bisnis saat ini]
+
+**CONFLICT**
+[1-2 kalimat masalah atau anomali paling kritis yang ditemukan]
+
+**RESOLUTION**
+[1-2 kalimat rekomendasi konkret yang bisa dilakukan]
+
+Gunakan angka spesifik dari data. Maksimal 6 kalimat total. Langsung ke poin.`;
+}
+
+// ── Parse respons LLM menjadi objek SCR ───────────────────────
+function parseStoryResponse(text) {
+  const result = { setup: '', conflict: '', resolution: '', raw: text };
+
+  const setupMatch    = text.match(/\*{0,2}SETUP\*{0,2}[\s\S]*?\n([\s\S]*?)(?=\*{0,2}CONFLICT|\*{0,2}RESOLUTION|$)/i);
+  const conflictMatch = text.match(/\*{0,2}CONFLICT\*{0,2}[\s\S]*?\n([\s\S]*?)(?=\*{0,2}RESOLUTION|\*{0,2}SETUP|$)/i);
+  const resolveMatch  = text.match(/\*{0,2}RESOLUTION\*{0,2}[\s\S]*?\n([\s\S]*?)(?=\*{0,2}SETUP|\*{0,2}CONFLICT|$)/i);
+
+  if (setupMatch)    result.setup      = setupMatch[1].trim();
+  if (conflictMatch) result.conflict   = conflictMatch[1].trim();
+  if (resolveMatch)  result.resolution = resolveMatch[1].trim();
+
+  if (!result.setup && !result.conflict && !result.resolution) {
+    result.setup = text.trim();
+  }
+  return result;
+}
